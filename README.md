@@ -6,22 +6,37 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 [![DuckDB](https://img.shields.io/badge/Storage-DuckDB%20%2B%20Parquet-FFF000.svg)](https://duckdb.org/)
 [![Streamlit](https://img.shields.io/badge/UI-Streamlit%20%2B%20Plotly-FF4B4B.svg)](https://streamlit.io/)
-[![Tests](https://img.shields.io/badge/Pytest-27%20Passed-10B981.svg)](#9-automated-testing--verification)
+[![Tests](https://img.shields.io/badge/Pytest-35%20Passed-10B981.svg)](#9-automated-testing--verification)
 [![License: MIT](https://img.shields.io/badge/License-MIT-D4AF37.svg)](LICENSE)
 
 > **Core Engineering Principle:** `NORMALIZE → VALIDATE → PAIR → COST → ABSTAIN → PROVE`
 
-**AUREUS-RV 3.0** is an institutional-grade, fail-closed quantitative research and validation engine for relative-value (calendar and cross-variant spread) opportunities across Indian Multi Commodity Exchange (MCX) gold futures (`GOLD`, `GOLDM`, `GOLDPETAL`, `GOLDGUINEA`).
+---
+
+## What AUREUS-RV 3.0 Is vs. What It Is Not
+
+| What It **IS** | What It **IS NOT** |
+|---|---|
+| **A fail-closed quantitative research workbench** for statistical relative-value analysis across MCX gold futures. | **NOT an automated live trading bot or execution broker**: it emits research signals, not market orders. |
+| **A physical normalization engine** converting all contract variants (`GOLD`, `GOLDM`, `GOLDTEN`, `GOLDPETAL`, `GOLDGUINEA`) to **INR/1g @ 999 fineness**. | **NOT a naive spread tracker** that subtracts raw prices with mismatched weights (e.g. 1,000g vs 100g vs 10g vs 8g vs 1g). |
+| **A realistic 2-leg Indian derivatives cost model** (4 executions per round-trip: Brokerage, MCX fee, SEBI fee, GST, CTT, Stamp Duty, bid-ask spread & slippage). | **NOT a friction-blind backtester** claiming paper profits on paper edges erased by real-world costs. |
+| **A zero-imputation quarantine pipeline** that routes duplicates and malformed rows to audit tables with explicit `ReasonCode` tags. | **NOT a silent data imputation script** that forward-fills missing prices or conceals data gaps. |
+| **A chronological walk-forward validator** that enforces `INSUFFICIENT_EVIDENCE` abstention when sample requirements are unmet. | **NOT an overfitted curve-fitter** with lookahead leakage across train/validation splits. |
+| **A dual-mode engine** running either deterministic synthetic demo data (`SYNTHETIC_DEMO`) or converted real exchange bhavcopy (`MCX_HISTORICAL_VERIFIED`). | **NOT a misleading demo** claiming synthetic data represents live exchange liquidity. |
+
+---
+
+**AUREUS-RV 3.0** is an institutional-grade, fail-closed quantitative research and validation engine for relative-value (calendar and cross-variant spread) opportunities across Indian Multi Commodity Exchange (MCX) gold futures (`GOLD`, `GOLDM`, `GOLDTEN`, `GOLDPETAL`, `GOLDGUINEA`).
 
 Unlike naive spread trackers that compare raw unadjusted prices or ignore transaction costs, AUREUS-RV 3.0 enforces:
 1. **Zero-Imputation Data Quarantine (Gate G0):** Rejects missing fields, inverted bid-ask quotes, OHLC inconsistencies, duplicates, and unmarked synthetic rows with explicit machine-readable `ReasonCode` audit trails.
-2. **Physical Purity & Unit Normalization (Gate G1):** Normalizes all comparable gold quotations to **INR per 1 gram at 999 fineness** while keeping contract lot sizes (`1,000g`, `100g`, `8g`, `1g`) and multipliers strictly separate.
+2. **Physical Purity & Unit Normalization (Gate G1):** Normalizes all comparable gold quotations to **INR per 1 gram at 999 fineness** while keeping contract lot sizes (`1,000g`, `100g`, `10g`, `8g`, `1g`) and multipliers strictly separate.
 3. **Expiry-Aware Pairing & Tender-Period Freeze (Gate G2):** Enforces minimum/maximum calendar expiry distance limits and automatically freezes near-month legs prior to physical delivery tender windows.
 4. **Historical Liquidity Screening (Gate G3):** Screens volume, open interest, bid-ask spread (bps), quote freshness, and rolling bar counts using strictly historical data available at the decision timestamp.
 5. **Leakage-Free Statistical Spread Diagnostics (Gate G4):** Computes strictly past-only ($\le T$) normalized spreads, rolling means, volatilities, z-scores, OLS regressions ($\alpha, \beta, R^2$), standardized residuals, and optional Augmented Dickey-Fuller (ADF) stationarity diagnostics.
 6. **Two-Leg Indian Derivatives Transaction-Cost Waterfall (Gate G5):** Accounts for 4 leg executions per round-trip across **Base**, **Conservative**, and **Stress** scenarios (Brokerage, MCX Exchange charge, SEBI turnover fee, 18% GST on applicable services, sell-side-only CTT, buy-side-only Stamp Duty, bid-ask spread crossing, and execution slippage).
 7. **Chronological Walk-Forward Backtesting & Evidence Sufficiency (Gate G6):** Partitioned into chronological `TRAIN` / `VALIDATION` / `FROZEN_TEST` splits with non-overlapping trade controls, naive baseline comparison, and automatic fail-closed abstention (`INSUFFICIENT_EVIDENCE`) when sample requirements are unmet.
-8. **Cryptographically Sealed Evidence & Institutional Dashboard:** Persists runs, decisions, and backtests to **DuckDB** and **Parquet**, seals outputs in a **SHA-256 `run_manifest.json`**, and exposes an 8-page dark-charcoal & gold **Streamlit** research workbench.
+8. **Cryptographically Sealed Evidence & Institutional Dashboard:** Persists runs, decisions, and backtests to **DuckDB** and **Parquet**, seals outputs in a **SHA-256 `run_manifest.json`**, and exposes a 9-page dark-charcoal & gold **Streamlit** research workbench.
 
 > **Governance & Research Disclaimer:** A `TRADE SIGNAL` emitted by AUREUS-RV 3.0 is a quantitative research classification only—not an automated execution order, brokerage recommendation, or guarantee of profitability. Built-in synthetic demonstration datasets are explicitly labeled (`SYNTHETIC_DEMO`) and are never conflated with verified live MCX exchange feeds.
 
@@ -36,11 +51,13 @@ Unlike naive spread trackers that compare raw unadjusted prices or ignore transa
 5. [Deterministic Decision Engine (Gates G0–G6)](#5-deterministic-decision-engine-gates-g0g6)
 6. [Chronological Backtesting & Walk-Forward Validation](#6-chronological-backtesting--walk-forward-validation)
 7. [Data Dictionary & DuckDB Schema](#7-data-dictionary--duckdb-schema)
-8. [Institutional Streamlit Dashboard (Pages A–H)](#8-institutional-streamlit-dashboard-pages-ah)
-9. [Quick Start, CLI Workflow & Single-Command Launch](#9-quick-start-cli-workflow--single-command-launch)
-10. [Five-Minute Reproducible Judge Walkthrough](#10-five-minute-reproducible-judge-walkthrough)
-11. [Repository Structure & Documentation Suite](#11-repository-structure--documentation-suite)
-12. [Known Limitations & Honest Scope](#12-known-limitations--honest-scope)
+8. [Institutional Streamlit Dashboard (Pages A–I)](#8-institutional-streamlit-dashboard-pages-ai)
+9. [MCX Bhavcopy Converter & Real Data Readiness](#9-mcx-bhavcopy-converter--real-data-readiness)
+10. [Quick Start, CLI Workflow & Single-Command Launch](#10-quick-start-cli-workflow--single-command-launch)
+11. [Three-Minute Fast-Track Demo Script (Page-by-Page)](#11-three-minute-fast-track-demo-script-page-by-page)
+12. [Judge Q&A: Hard Questions & Quantitative Answers](#12-judge-qa-hard-questions--quantitative-answers)
+13. [Repository Structure & Documentation Suite](#13-repository-structure--documentation-suite)
+14. [Known Limitations & Honest Scope](#14-known-limitations--honest-scope)
 
 ---
 
@@ -82,7 +99,7 @@ flowchart TD
     end
 
     subgraph UI["5. Institutional Streamlit Interface"]
-        DuckDB --> Dashboard["dashboard/app.py\n(Pages A–H via dashboard/view_models.py)"]
+        DuckDB --> Dashboard["dashboard/app.py\n(Pages A–I via dashboard/view_models.py)"]
         Reports --> Dashboard
     end
 ```
@@ -163,7 +180,7 @@ stateDiagram-v2
 | **Evidence & Manifests** | `src/aureus_rv/evidence/manifest.py` | Generates self-sealing SHA-256 `RunManifest` files and verifies post-run artifact integrity on disk (`verify_run_manifest`). |
 | **DuckDB & Parquet Storage** | `src/aureus_rv/storage/duckdb_store.py` | Persists `research_runs`, `decisions`, `backtest_summaries`, and `quarantined_rows` in DuckDB and time-series artifacts in Parquet. |
 | **Report Generator** | `src/aureus_rv/reporting/generator.py` | Generates `research_report.json`, `research_report.md`, standalone `research_report.html`, and `decisions_export.csv`. |
-| **Streamlit Dashboard** | `src/aureus_rv/dashboard/` | 8-page dark-charcoal & gold institutional interface (`app.py`, `view_models.py`, `theme.py`) backed 100% by real engine outputs. |
+| **Streamlit Dashboard** | `src/aureus_rv/dashboard/` | 9-page dark-charcoal & gold institutional interface (`app.py`, `view_models.py`, `theme.py`) backed 100% by real engine outputs. |
 
 ---
 
@@ -257,58 +274,143 @@ For each leg with normalized price $P$ (INR/g @ 999) and bid-ask spread $s_{\tex
 
 ---
 
-## 8. Institutional Streamlit Dashboard (Pages A–H)
+## 8. Institutional Streamlit Dashboard (Pages A–I)
 
 | Page | Title | Key Capabilities |
 | :--- | :--- | :--- |
-| **Page A** | **Executive Overview** | Run status, provenance badges (`SYNTHETIC_DEMO` vs verified), valid/quarantined counts, state distribution chart, and SHA-256 manifest status. |
-| **Page B** | **Contract Explorer** | Versioned MCX specification registry, interactive symbol/purity/eligibility filters, raw vs. normalized (`INR/g @ 999`) table, and term-structure chart. |
-| **Page C** | **Spread Research** | Interactive Near/Far contract selector, lookback and entry $|Z|$ sliders, ADF stationarity toggle, normalized price & spread charts, and rolling z-score trajectory. |
-| **Page D** | **Transaction-Cost Lab** | Live controls for brokerage, MCX fee, CTT, stamp duty, slippage, and half-spread multiplier across `base`, `conservative`, and `stress` presets. |
-| **Page E** | **Backtesting Workbench** | Configurable `TRAIN` / `VALIDATION` / `FROZEN_TEST` splits, minimum trade evidence slider (demonstrating live `INSUFFICIENT_EVIDENCE` abstention), and trade ledger. |
-| **Page F** | **Decision Audit** | Gate-by-gate (`G0`–`G6`) pass/fail waterfall table and full JSON payload inspector for any evaluated pair. |
-| **Page G** | **Data Management** | Safe CSV/Parquet file uploader (25 MB limit, extension whitelist, schema/row validation), quarantined-row CSV download, and import history. |
+| **Page A** | **Executive Overview** | Run status, verdict banner (`INSUFFICIENT_EVIDENCE` / `NO EDGE AFTER COSTS` / `TRADE SIGNAL`), provenance badge (`SYNTHETIC_DEMO` vs `MCX_HISTORICAL_VERIFIED`), valid/quarantined counts, state distribution chart, and SHA-256 manifest status. |
+| **Page B** | **Contract Explorer** | Versioned MCX specification registry for all 5 variants (`GOLD`, `GOLDM`, `GOLDTEN`, `GOLDPETAL`, `GOLDGUINEA`), interactive filters, raw vs. normalized (`INR/g @ 999`) table, dual-panel Before/After normalization comparison chart, and term-structure curve. |
+| **Page C** | **Spread Research** | Interactive Near/Far contract pair selector, lookback and entry $|Z|$ sliders, ADF stationarity toggle, normalized price & spread time-series charts, and rolling z-score trajectory. |
+| **Page D** | **Transaction-Cost Lab** | Live controls for brokerage, MCX fee, CTT, stamp duty, slippage, and half-spread multiplier across `base`, `conservative`, and `stress` presets, featuring an interactive **Plotly Friction Waterfall Chart** illustrating how gross edge converges down to net edge. |
+| **Page E** | **Backtesting Workbench** | Configurable `TRAIN` / `VALIDATION` / `FROZEN_TEST` chronological splits, minimum trade evidence slider (demonstrating live `INSUFFICIENT_EVIDENCE` fail-closed abstention), equity curves, and trade execution ledger. |
+| **Page F** | **Decision Audit** | Gate-by-gate (`G0`–`G6`) pass/fail waterfall table and full JSON payload inspector for any evaluated pair with explicit `ReasonCode` diagnostics. |
+| **Page G** | **Data Management** | Safe CSV/Parquet file uploader (25 MB limit, extension whitelist, schema/row validation), quarantined-row CSV download with reason codes, and import audit history. |
 | **Page H** | **Reports & Evidence** | Live SHA-256 manifest verification and one-click downloads for `run_manifest.json`, `research_report.json`, `decisions.csv`, `validation_report.json`, `.md`, and `.html`. |
+| **Page I** | **Contract Lifecycle Calendar** | Comprehensive lifecycle tracking across all active contracts: observed trading window, DTE countdown, 5-day physical delivery tender freeze period, active trading vs. tender/rollover vs. expired status, and interactive Gantt timeline. |
 
 ---
 
-## 9. Quick Start, CLI Workflow & Single-Command Launch
+## 9. MCX Bhavcopy Converter & Real Data Readiness
+
+Real MCX end-of-day bhavcopy files (`bhavcopy_mcx_YYYYMMDD.csv`) contain 15 raw exchange columns (`Date`, `Symbol`, `Expiry Date`, `Open`, `High`, `Low`, `Close`, `Previous Close`, `Volume(Lots)`, `Value(Lakhs)`, `Open Interest(Lots)`, etc.) without top-of-book bid/ask quotes, quotation units, purity fineness, or lot multipliers.
+
+AUREUS-RV 3.0 provides a production-grade, zero-imputation converter (`convert_mcx_bhavcopy` / `aureus-convert-bhavcopy`) that bridges real exchange bhavcopy into the engine's strict 17-column input schema:
+
+1. **Date & Expiry Parsing:** Safely parses natural date strings (e.g. `01 Apr 2025` $\rightarrow$ `2025-04-01`) and standard exchange expiry formats (e.g. `04APR2025` $\rightarrow$ `2025-04-04`).
+2. **Symbol Normalization & Registry Enrichment:** Strips symbol padding and enriches quotation units (`INR_PER_10G`, `INR_PER_8G`, `INR_PER_1G`), purity fineness (`995`, `999`), and lot size in grams from `ContractRegistry`.
+3. **Transparent Bid/Ask Tick-Proxy:** Real bhavcopy does not provide level-1 order book snapshots. Rather than fabricating fictional bid/ask quotes or silently assuming zero friction, the converter computes an honest 1-tick proxy:
+   $$\text{bid} = \text{close} - 0.5 \times \text{tick\_size}, \quad \text{ask} = \text{close} + 0.5 \times \text{tick\_size}$$
+   This guarantees positive transaction friction at Gate G5 without falsifying market depth.
+4. **Zero-Imputation Quarantine Pipeline:** Quarantines duplicate rows (`ERR_DUPLICATE_OBSERVATION`), missing or empty OHLC values (`ERR_MISSING_PRICE_VALUE`), non-positive prices, and unlisted symbols (`ERR_UNKNOWN_CONTRACT_SYMBOL`) into an auditable quarantine dataset with explicit reason codes.
+5. **Provenance Integrity:** Sets `source_provenance = "MCX_BHAVCOPY_CONVERTED"` and `is_synthetic = False`.
+
+```bash
+# Convert real MCX Bhavcopy CSV to validated Parquet
+uv run aureus-convert-bhavcopy \
+  --input data/mcx_bhavcopy_raw.csv \
+  --output data/mcx_gold_converted.parquet
+
+# Or using the script directly:
+uv run python scripts/convert_bhavcopy.py \
+  --input data/mcx_bhavcopy_raw.csv \
+  --output data/mcx_gold_converted.parquet
+```
+
+> See [`data/README.md`](data/README.md) for full column mapping definitions, quarantine reason codes, and exchange data privacy rules.
+
+---
+
+## 10. Quick Start, CLI Workflow & Single-Command Launch
 
 ```bash
 # 1. Install dependencies (Python 3.11+ with uv)
 uv sync --python 3.11
 
-# 2. Run Ruff linter & 27-test Pytest suite
+# 2. Run Ruff linter & full 35-test Pytest suite
 uv run ruff check src tests scripts
 uv run pytest -v
 
 # 3. Generate deterministic synthetic demo dataset (CSV + Parquet)
 uv run python scripts/generate_demo_data.py --output-dir artifacts/demo_data
 
-# 4. Validate dataset & print Gate G0/G1 quarantine summary
+# 4. Optional: Convert real MCX bhavcopy if available
+# uv run python scripts/convert_bhavcopy.py --input data/mcx_bhavcopy_raw.csv --output data/mcx_gold_converted.parquet
+
+# 5. Validate dataset & print Gate G0/G1 quarantine summary
 uv run python scripts/validate_dataset.py --input artifacts/demo_data/synthetic_mcx_gold.parquet
 
-# 5. Execute full research pipeline, DuckDB persistence & SHA-256 manifest verification
+# 6. Execute full research pipeline, DuckDB persistence & SHA-256 manifest verification
 uv run python scripts/run_research.py --input artifacts/demo_data/synthetic_mcx_gold.parquet --output-dir artifacts/research_run
 
-# 6. Launch the Institutional Streamlit Research Instrument
+# 7. Launch the Institutional Streamlit Research Instrument
 uv run streamlit run scripts/launch_dashboard.py
 ```
 
 ---
 
-## 10. Five-Minute Reproducible Judge Walkthrough
+## 11. Three-Minute Fast-Track Demo Script (Page-by-Page)
 
-1. **Provenance & Quarantine (Page A & Page G):** Inspect the `SYNTHETIC DEMO DATASET` badge (`344` valid rows, `5` quarantined rows with explicit reason codes: `ERR_NON_POSITIVE_PRICE`, `ERR_BID_ASK_INVERTED`, `ERR_UNKNOWN_QUOTATION_UNIT`, `ERR_UNMARKED_SYNTHETIC_SOURCE`, `ERR_DUPLICATE_OBSERVATION`).
-2. **Purity & Weight Normalization (Page B):** Compare `GOLD` (`INR_PER_10G` @ `995` fineness, `1,000g` lot) vs. `GOLDM` (`999` fineness, `100g` lot), `GOLDGUINEA` (`8g`), and `GOLDPETAL` (`1g`) normalized to **INR/g @ 999**.
-3. **Spread Diagnostics (Page C):** Select `GOLD_2026-08-05` vs `GOLD_2026-10-05` (`DTE: 65/126`, `Z = +4.24σ`) and toggle the ADF stationarity check.
-4. **Costs Erasing Apparent Edge $\rightarrow$ `NO-EDGE` (Page D):** Select `GOLD_2026-08-05__VS__GOLDM_2026-08-28` (`Z = +3.75σ`, gross edge `2.09 bps` < round-trip cost `9.58 bps` = `-7.50 bps` net) to see automatic `NO-EDGE` classification.
-5. **Chronological Validation & `INSUFFICIENT_EVIDENCE` (Page E):** Inspect the `TRAIN` / `VALIDATION` / `FROZEN_TEST` split results, then raise **Min Completed Trades for Evidence (G6)** from `3` to `6` to watch Gate G6 fail closed to `INSUFFICIENT_EVIDENCE`.
-6. **Gate Audit & Cryptographic Manifest Export (Page F & Page H):** Inspect the `G0`–`G6` waterfall for any `REJECTED`, `NO-EDGE`, `QUIET`, or `TRADE SIGNAL` record and download the SHA-256 verified reports.
+This structured walkthrough allows judges and reviewers to evaluate the core engineering and quantitative principles in exactly 3 minutes:
+
+| Time | Page | Core Focus & Talking Points |
+| :--- | :--- | :--- |
+| **0:00–0:25** | **Page A: Executive Overview** | Point to the **Run Verdict Banner** at the top (`INSUFFICIENT_EVIDENCE` / `NO EDGE AFTER COSTS` / `TRADE SIGNAL`). Emphasize data honesty: the `SYNTHETIC_DEMO` badge is prominently displayed, showing valid rows alongside quarantined rows. Point out the cryptographic SHA-256 manifest hash confirming tamper-evident storage. |
+| **0:25–0:50** | **Page B: Contract Explorer** | Show all 5 MCX gold contracts (`GOLD`, `GOLDM`, `GOLDTEN`, `GOLDPETAL`, `GOLDGUINEA`). Walk through the **Before/After Normalization Chart**: raw quotes range from ₹6,900 (`GOLDPETAL`) to ₹55,000 (`GOLDGUINEA`) and ₹72,000 (`GOLD`/`GOLDM`), but the engine mathematically transforms them into a unified **INR/1g @ 999 fineness** basis. |
+| **0:50–1:15** | **Page C: Spread Research** | Select a contract pair (e.g. `GOLD` near vs. far month). Explain past-only time alignment ($t \le T$): no future data leaks into the rolling mean, volatility, or OLS hedge ratio $\beta$. Toggle the Augmented Dickey-Fuller (ADF) stationarity test to confirm mean-reverting statistical properties. |
+| **1:15–1:40** | **Page D: Transaction-Cost Lab** | Walk through the **Plotly Friction Waterfall Chart**. Explain that 1 spread round-trip requires **4 executions**. Show the realistic Indian statutory waterfall: Brokerage, MCX fee, SEBI fee, 18% GST, sell-side CTT (0.01%), buy-side Stamp Duty (0.002%), and bid-ask crossing. Show how an apparent 2.09 bps gross edge collapses into negative net territory (-7.50 bps net), proving why naive models fail. |
+| **1:40–2:05** | **Page E: Backtesting Workbench** | Review the walk-forward evaluation across `TRAIN` (50%), `VALIDATION` (25%), and `FROZEN_TEST` (25%). Move the **Min Completed Trades for Evidence** slider from 3 to 6: demonstrate how Gate G6 instantly refuses to generate buy/sell signals and switches the verdict to **`INSUFFICIENT_EVIDENCE`**, proving fail-closed governance. |
+| **2:05–2:25** | **Page I & Page F: Lifecycle & Audit** | Switch to **Page I (Contract Lifecycle Calendar)** to view the Gantt chart showing DTE and the 5-day physical delivery tender freeze window where trading is blocked to avoid compulsory delivery. Then switch to **Page F (Decision Audit)** to show the complete `G0`–`G6` audit trail and JSON payload for any pair. |
+| **2:25–3:00** | **Page G & Page H: Data & Evidence** | On **Page G**, highlight safe CSV/Parquet uploads and download the quarantined rows CSV to inspect explicit `ReasonCode` tags. On **Page H**, run the live SHA-256 verification and download `run_manifest.json`, `research_report.html`, and `decisions.csv`. |
 
 ---
 
-## 11. Repository Structure & Documentation Suite
+## 12. Judge Q&A: Hard Questions & Quantitative Answers
+
+### Q1: Why not simply trade raw price differences? Why is physical purity and unit normalization necessary?
+> **Answer:** MCX gold contracts trade in completely disparate contract multipliers, lot sizes, and metal purities:
+> - `GOLD`: 1 kg lot, quoted in INR/10g at **995 fineness** (0.995 gold purity).
+> - `GOLDM`: 100 g lot, quoted in INR/10g at **999 fineness**.
+> - `GOLDTEN`: 10 g lot, quoted in INR/10g at **999 fineness**.
+> - `GOLDGUINEA`: 8 g lot, quoted in INR/8g at **999 fineness**.
+> - `GOLDPETAL`: 1 g lot, quoted in INR/1g at **999 fineness**.
+> 
+> Subtracting raw prices subtracts apples from oranges: ₹72,000 for 10g of 995 gold is ₹7,200/g raw, but ₹7,228.94/g in pure 999 terms ($7200 \times \frac{999}{995}$). Without physical normalization, perceived spreads are pure artifact of contractual specification differences. AUREUS-RV 3.0 normalizes all series to **INR per 1g at 999 fineness** while keeping lot notional and quotation multipliers mathematically decoupled.
+
+### Q2: Why do most theoretical spread models fail when deployed on Indian commodity exchanges?
+> **Answer:** They ignore the multi-leg Indian derivatives statutory friction structure. Entering and exiting a relative-value spread requires **4 executions** per complete round-trip (Leg A Buy + Leg B Sell at entry; Leg A Sell + Leg B Buy at exit).
+> 
+> Under Indian regulations, each leg incurs:
+> - MCX Exchange Transaction Charges (`0.26 bps`)
+> - SEBI Turnover Fees (`0.01 bps`)
+> - Brokerage (`0.30–1.00 bps`)
+> - 18% GST levied on Brokerage + Exchange + SEBI fees
+> - Commodity Transaction Tax (CTT) of `1.00 bps` (0.01%) levied **only on sell transactions**
+> - Stamp Duty of `0.20 bps` (0.002%) levied **only on buy transactions**
+> - Bid-ask spread crossing and execution slippage on both legs
+> 
+> Across Base (`8.1 bps`), Conservative (`11.5 bps`), and Stress (`17.8 bps`) scenarios, a gross edge below 8–10 bps is completely erased. AUREUS-RV 3.0 halts at Gate G5 and classifies such pairs as `NO-EDGE` rather than emitting losing signals.
+
+### Q3: How do you mitigate physical delivery risk during contract expiry?
+> **Answer:** All MCX gold futures feature a compulsory physical delivery mechanism with a **5-trading-day tender window** preceding the expiry date. Holding positions into the tender window exposes market participants to physical delivery obligations, delivery margins, warehouse assaying charges, and GST invoice liabilities.
+> 
+> Gate G2 calculates Days-to-Expiry (DTE) for both legs at every observation timestamp. If `dte_near < tender_period_days`, Gate G2 triggers an immediate fail-closed state (`ERR_NEAR_LEG_IN_TENDER_OR_ROLLOVER`). In backtesting, active positions are automatically rolled or liquidated before the tender period begins.
+
+### Q4: How is lookahead bias and statistical data mining prevented in the backtest?
+> **Answer:** We enforce three structural layers of leakage prevention:
+> 1. **Strict Past-Only Time Alignment:** Every statistical rolling window ($z$-score, mean, variance, OLS hedge ratio $\beta$) is computed strictly using observations $t \le T$ available at the decision timestamp.
+> 2. **Chronological Walk-Forward Splits:** The aligned time series is chronologically split into `TRAIN` (50%), `VALIDATION` (25%), and `FROZEN_TEST` (25%). Hyperparameters are frozen before evaluating the out-of-sample test set.
+> 3. **Gate G6 Evidence Sufficiency Abstention:** If the backtest does not register the minimum required number of completed round-trip trades or historical bars, Gate G6 rejects the setup with `INSUFFICIENT_EVIDENCE`. The system abstains rather than curve-fitting on inadequate samples.
+
+### Q5: Real MCX bhavcopy does not include bid and ask quotes. How can you screen liquidity or evaluate costs without faking data?
+> **Answer:** We practice strict zero silent imputation:
+> 1. Traded volume and open interest come directly from the official exchange bhavcopy.
+> 2. Rather than fabricating fictitious order-book depth, the converter enriches each contract with its official MCX minimum tick size (e.g. ₹1.00 for `GOLD`/`GOLDM`/`GOLDTEN`, ₹0.25 for `GOLDGUINEA`, ₹0.05 for `GOLDPETAL`) and sets a transparent 1-tick proxy: $\text{close} \pm 0.5 \times \text{tick\_size}$.
+> 3. This guarantees positive transaction friction at Gate G5 without falsely claiming order-book verification.
+> 4. All converted rows are stamped with `is_synthetic = False` and `source_provenance = "MCX_BHAVCOPY_CONVERTED"`.
+
+---
+
+## 13. Repository Structure & Documentation Suite
 
 Full technical documentation is located in [`docs/`](docs/):
 - [`docs/SYSTEM_ARCHITECTURE.md`](docs/SYSTEM_ARCHITECTURE.md) — End-to-end architecture, ingestion sequence, and G0–G6 state machine diagrams.
@@ -325,8 +427,9 @@ Full technical documentation is located in [`docs/`](docs/):
 
 ---
 
-## 12. Known Limitations & Honest Scope
+## 14. Known Limitations & Honest Scope
 
 - **Synthetic Demo Default:** The repository ships with a deterministic synthetic dataset (`SYNTHETIC_DEMO`) to enable offline reproducibility without paid exchange data subscriptions. The system has not been independently validated on live tick-by-tick MCX order-book feeds.
 - **Proxy Liquidity Measures:** Liquidity screening uses bar-level volume, open interest, top-of-book bid-ask spread, and quote age (`PROXY_BAR_VOLUME_OI_BIDASK`), not full L2/L3 order-book depth.
 - **Hash Scope:** SHA-256 digests in `run_manifest.json` verify computational reproducibility and post-run artifact immutability; they do not prove the external authenticity of an uploaded dataset.
+

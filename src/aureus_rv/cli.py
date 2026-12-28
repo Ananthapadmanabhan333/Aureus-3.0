@@ -103,3 +103,50 @@ def main_research(argv: list[str] | None = None) -> int:
     print(f"  - JSON Report:              {result.json_report_path}")
     print(f"  - DuckDB Database:          {result.duckdb_path}")
     return 0
+
+
+def main_convert_bhavcopy(argv: list[str] | None = None) -> int:
+    """CLI entrypoint to convert raw MCX Bhavcopy CSV into the 17-column engine schema."""
+    import pandas as pd
+
+    from aureus_rv.ingestion.converter import convert_mcx_bhavcopy
+
+    parser = argparse.ArgumentParser(description="Convert MCX Bhavcopy CSV to AUREUS-RV schema.")
+    parser.add_argument("--input", type=str, required=True, help="Input MCX Bhavcopy CSV file path")
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default="artifacts/converted_data",
+        help="Directory to write clean Parquet, CSV, and quarantine report",
+    )
+    args = parser.parse_args(argv)
+
+    in_path = Path(args.input)
+    if not in_path.exists():
+        print(f"Error: input file '{in_path}' does not exist.")
+        return 1
+
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    raw_df = pd.read_csv(in_path)
+    clean_df, report = convert_mcx_bhavcopy(raw_df, source_filename=in_path.name)
+
+    base_stem = in_path.stem
+    pq_out = out_dir / f"{base_stem}_converted.parquet"
+    csv_out = out_dir / f"{base_stem}_converted.csv"
+    rep_out = out_dir / f"{base_stem}_conversion_report.json"
+
+    clean_df.to_parquet(pq_out, index=False)
+    clean_df.to_csv(csv_out, index=False)
+    rep_out.write_text(json.dumps(report.model_dump(mode="json"), indent=2), encoding="utf-8")
+
+    print(f"[AUREUS-RV 3.0] Converted MCX Bhavcopy: {in_path.name}")
+    print(f"  - Raw observations:        {report.total_raw_rows}")
+    print(f"  - Converted valid rows:    {report.converted_valid_rows}")
+    print(f"  - Quarantined rows:        {report.quarantined_rows}")
+    print(f"  - Reason counts:           {report.reason_counts}")
+    print(f"  - Clean Parquet:           {pq_out}")
+    print(f"  - Clean CSV:               {csv_out}")
+    print(f"  - Conversion Report:       {rep_out}")
+    return 0

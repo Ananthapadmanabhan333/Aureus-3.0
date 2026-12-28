@@ -10,10 +10,12 @@ import json
 import os
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from plotly.subplots import make_subplots
 
 from aureus_rv import __methodology_version__, __version__
 from aureus_rv.backtesting.engine import run_pair_walk_forward_backtest
@@ -37,6 +39,7 @@ from aureus_rv.dashboard.theme import (
 )
 from aureus_rv.dashboard.view_models import (
     build_contract_explorer_tables,
+    build_contract_lifecycle_calendar_vm,
     build_executive_overview_vm,
     evaluate_interactive_spread_research,
     run_interactive_cost_lab,
@@ -66,6 +69,21 @@ from aureus_rv.storage.duckdb_store import AureusStorage
 from aureus_rv.validation.validator import validate_dataset
 
 ARTIFACTS_ROOT = Path(os.environ.get("AUREUS_ARTIFACTS_DIR", "artifacts"))
+
+
+def _df(data: Any, **kwargs: Any) -> None:
+    """Render a DataFrame using width='stretch' to eliminate use_container_width deprecation warnings."""
+    kwargs.setdefault("width", "stretch")
+    kwargs.setdefault("hide_index", True)
+    kwargs.pop("use_container_width", None)
+    st.dataframe(data, **kwargs)
+
+
+def _chart(fig: Any, **kwargs: Any) -> None:
+    """Render a Plotly chart using width='stretch'."""
+    kwargs.setdefault("width", "stretch")
+    kwargs.pop("use_container_width", None)
+    st.plotly_chart(fig, **kwargs)
 
 
 def _ensure_session_initialized() -> None:
@@ -122,7 +140,7 @@ def _render_top_banner(res: ResearchPipelineResult) -> None:
         <div class="aureus-header">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <div>
-              <h1 class="aureus-title">AUREUS-RV 3.0</h1>
+              <h1 class="aureus-title"><span style="margin-right:8px;">🪙</span>AUREUS-RV 3.0</h1>
               <p class="aureus-subtitle">Lifecycle-Aware MCX Gold Relative-Value Research Instrument &nbsp;·&nbsp; <code>NORMALIZE → VALIDATE → PAIR → COST → ABSTAIN → PROVE</code></p>
             </div>
             <div>
@@ -153,6 +171,48 @@ def _kpi_card(label: str, value: str, subtext: str = "") -> None:
 def render_executive_overview(res: ResearchPipelineResult) -> None:
     """Page A: Executive Overview."""
     vm = build_executive_overview_vm(res)
+
+    # Issue #4: Run verdict banner on Overview
+    if vm.trade_signal_count > 0:
+        verdict_text = "TRADE SIGNAL"
+        verdict_color = COLOR_SIGNAL
+        verdict_desc = f"{vm.trade_signal_count} pair(s) passed all quantitative Gates G0–G6 with positive net edge after transaction costs."
+    elif vm.no_edge_count > 0:
+        verdict_text = "NO EDGE AFTER COSTS"
+        verdict_color = COLOR_NO_EDGE
+        verdict_desc = f"{vm.no_edge_count} pair(s) had statistical spread anomalies but edge was completely erased by two-leg transaction costs (Gate G5)."
+    else:
+        verdict_text = "INSUFFICIENT EVIDENCE / QUIET"
+        verdict_color = COLOR_QUIET
+        verdict_desc = "Spreads are within normal statistical bands or insufficient observations for statistical confidence."
+
+    prov_str = "SYNTHETIC_DEMO (NOT LIVE MCX FEED)" if res.manifest.is_synthetic_data else "MCX_HISTORICAL_VERIFIED"
+    dataset_sha = res.manifest.dataset_sha256[:16] + "..."
+    config_sha = res.manifest.config_hash[:16] + "..."
+
+    st.markdown(
+        f"""
+        <div style="background-color:#151922; border:1px solid #262B38; border-left:6px solid {verdict_color}; padding:14px 18px; border-radius:6px; margin-bottom:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div>
+              <span style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.08em; color:#9CA3AF; font-weight:600;">Overall Research Run Verdict</span>
+              <div style="font-size:1.35rem; font-weight:700; color:{verdict_color}; margin-top:2px;">
+                {verdict_text}
+              </div>
+              <div style="font-size:0.86rem; color:#D1D5DB; margin-top:4px;">
+                {verdict_desc}
+              </div>
+            </div>
+            <div style="text-align:right; font-size:0.8rem; color:#9CA3AF; line-height:1.5;">
+              <div><b>Provenance:</b> <span style="color:#F3F4F6;">{prov_str}</span></div>
+              <div><b>Dataset SHA-256:</b> <code style="color:#D4AF37;">{dataset_sha}</code></div>
+              <div><b>Config Hash:</b> <code style="color:#D4AF37;">{config_sha}</code></div>
+            </div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     st.subheader("A. Executive Research Overview")
     c1, c2, c3, c4, c5, c6 = st.columns(6)
@@ -189,7 +249,7 @@ def render_executive_overview(res: ResearchPipelineResult) -> None:
                     "Net Edge (bps)": round(float(m["net_expected_bps"]), 2) if m.get("net_expected_bps") is not None else None,
                 }
             )
-        st.dataframe(pd.DataFrame(dec_rows), use_container_width=True, hide_index=True)
+        _df(pd.DataFrame(dec_rows))
 
     with col_right:
         st.markdown("#### State Distribution & Evidence Status")
@@ -207,7 +267,7 @@ def render_executive_overview(res: ResearchPipelineResult) -> None:
             ]
         )
         apply_plotly_institutional_theme(fig, title="Latest Decision State Counts", height=260)
-        st.plotly_chart(fig, use_container_width=True)
+        _chart(fig)
 
         st.markdown(
             f"""
@@ -252,7 +312,7 @@ def render_contract_explorer(norm_df: pd.DataFrame, config: AureusConfig) -> Non
     )
 
     st.markdown("#### 1. Effective-Dated Contract Specification Registry")
-    st.dataframe(specs_df, use_container_width=True, hide_index=True)
+    _df(specs_df)
 
     if snaps_df.empty:
         st.info("No valid contract observations loaded.")
@@ -275,27 +335,53 @@ def render_contract_explorer(norm_df: pd.DataFrame, config: AureusConfig) -> Non
     if only_elig:
         filtered = filtered[filtered["near_leg_eligible"]]
 
-    st.dataframe(filtered, use_container_width=True, hide_index=True)
+    _df(filtered)
 
-    fig = go.Figure()
+    # Issue #1: Before/After Normalization Comparison Chart
+    fig = make_subplots(
+        rows=1,
+        cols=2,
+        subplot_titles=(
+            "Before: Raw Quoted Prices (Non-Comparable Scales: ₹/10g, ₹/8g, ₹/1g)",
+            "After: Physical Normalization (INR/g @ 999 Fineness)",
+        ),
+    )
+    fig.add_trace(
+        go.Bar(
+            x=filtered["contract_id"],
+            y=filtered["raw_close_price"],
+            name="Raw Quoted Price",
+            marker_color=COLOR_BLUE_ACCENT,
+            text=[f"₹{v:,.0f}" for v in filtered["raw_close_price"]],
+            textposition="auto",
+        ),
+        row=1,
+        col=1,
+    )
     fig.add_trace(
         go.Bar(
             x=filtered["contract_id"],
             y=filtered["norm_close_inr_g_999"],
-            name="Normalized Close (INR/g @ 999)",
+            name="Normalized Price (INR/g @ 999)",
             marker_color=COLOR_GOLD_PRIMARY,
             text=[f"₹{v:,.2f}/g" for v in filtered["norm_close_inr_g_999"]],
             textposition="auto",
-        )
+        ),
+        row=1,
+        col=2,
     )
-    apply_plotly_institutional_theme(fig, title="Normalized Term Structure Across Active Contracts (INR/g @ 999)", height=340)
+    apply_plotly_institutional_theme(fig, title="Physical Harmonization: Raw Quoted Units vs Normalized Term Structure", height=380)
+    fig.update_yaxes(title_text="Raw Price (Quotation Currency)", row=1, col=1)
     fig.update_yaxes(
+        title_text="Normalized INR / 1g @ 999",
         range=[
             float(filtered["norm_close_inr_g_999"].min()) - 25.0,
             float(filtered["norm_close_inr_g_999"].max()) + 25.0,
-        ]
+        ],
+        row=1,
+        col=2,
     )
-    st.plotly_chart(fig, use_container_width=True)
+    _chart(fig)
 
 
 def render_spread_research(norm_df: pd.DataFrame, base_config: AureusConfig) -> None:
@@ -412,7 +498,7 @@ def render_spread_research(norm_df: pd.DataFrame, base_config: AureusConfig) -> 
             )
         )
         apply_plotly_institutional_theme(fig_prices, title="Normalized Price Comparison (INR/g @ 999 Fineness)", height=340)
-        st.plotly_chart(fig_prices, use_container_width=True)
+        _chart(fig_prices)
 
     with col_b:
         fig_spread = go.Figure()
@@ -435,7 +521,7 @@ def render_spread_research(norm_df: pd.DataFrame, base_config: AureusConfig) -> 
             )
         )
         apply_plotly_institutional_theme(fig_spread, title="Normalized Spread & Rolling Equilibrium Mean (INR/g)", height=340)
-        st.plotly_chart(fig_spread, use_container_width=True)
+        _chart(fig_spread)
 
     fig_z = go.Figure()
     fig_z.add_trace(
@@ -451,7 +537,7 @@ def render_spread_research(norm_df: pd.DataFrame, base_config: AureusConfig) -> 
     fig_z.add_hline(y=-entry_z, line_dash="dash", line_color=COLOR_NO_EDGE, annotation_text=f"-Entry (-{entry_z}σ)")
     fig_z.add_hline(y=0.0, line_dash="dot", line_color=COLOR_QUIET)
     apply_plotly_institutional_theme(fig_z, title="Past-Only Rolling Spread Z-Score Trajectory", height=300)
-    st.plotly_chart(fig_z, use_container_width=True)
+    _chart(fig_z)
 
 
 def render_transaction_cost_lab(norm_df: pd.DataFrame, res: ResearchPipelineResult, base_config: AureusConfig) -> None:
@@ -591,7 +677,7 @@ def render_transaction_cost_lab(norm_df: pd.DataFrame, res: ResearchPipelineResu
             ]
         )
         st.markdown("#### Per-Leg Round-Trip Cost Breakdown")
-        st.dataframe(leg_table, use_container_width=True, hide_index=True)
+        _df(leg_table)
         st.caption(cost_res.rate_provenance_note)
 
     with col_w2:
@@ -611,7 +697,91 @@ def render_transaction_cost_lab(norm_df: pd.DataFrame, res: ResearchPipelineResu
         fig_sens.add_hline(y=0.0, line_dash="solid", line_color=COLOR_REJECTED)
         fig_sens.add_hline(y=min_net_bps, line_dash="dash", line_color=COLOR_GOLD_PRIMARY, annotation_text="Min Net Edge")
         apply_plotly_institutional_theme(fig_sens, title="Net Expected Edge Across Scenarios (bps)", height=300)
-        st.plotly_chart(fig_sens, use_container_width=True)
+        _chart(fig_sens)
+
+    # Issue #1: Transaction-Cost Friction Waterfall Chart
+    st.markdown("#### Transaction-Cost Friction Waterfall (Gross Edge to Net Expected Edge)")
+    ref_p = cost_res.near_leg_breakdown.norm_price_inr_g_999
+    gross_bps = cost_res.gross_expected_convergence_bps
+    brok_bps = (
+        (cost_res.near_leg_breakdown.brokerage_inr_g + cost_res.far_leg_breakdown.brokerage_inr_g)
+        / ref_p
+        * 10000.0
+    )
+    exch_sebi_bps = (
+        (
+            cost_res.near_leg_breakdown.exchange_txn_inr_g
+            + cost_res.near_leg_breakdown.sebi_fee_inr_g
+            + cost_res.far_leg_breakdown.exchange_txn_inr_g
+            + cost_res.far_leg_breakdown.sebi_fee_inr_g
+        )
+        / ref_p
+        * 10000.0
+    )
+    gst_bps = (
+        (cost_res.near_leg_breakdown.gst_inr_g + cost_res.far_leg_breakdown.gst_inr_g)
+        / ref_p
+        * 10000.0
+    )
+    statutory_bps = (
+        (
+            cost_res.near_leg_breakdown.ctt_sell_side_inr_g
+            + cost_res.near_leg_breakdown.stamp_duty_buy_side_inr_g
+            + cost_res.far_leg_breakdown.ctt_sell_side_inr_g
+            + cost_res.far_leg_breakdown.stamp_duty_buy_side_inr_g
+        )
+        / ref_p
+        * 10000.0
+    )
+    frictions_bps = (
+        (
+            cost_res.near_leg_breakdown.spread_crossing_inr_g
+            + cost_res.near_leg_breakdown.slippage_inr_g
+            + cost_res.far_leg_breakdown.spread_crossing_inr_g
+            + cost_res.far_leg_breakdown.slippage_inr_g
+        )
+        / ref_p
+        * 10000.0
+    )
+    net_bps = cost_res.net_expected_convergence_bps
+
+    fig_waterfall = go.Figure(
+        go.Waterfall(
+            name="Edge Waterfall",
+            orientation="v",
+            measure=["absolute", "relative", "relative", "relative", "relative", "relative", "total"],
+            x=[
+                "Gross Edge",
+                "Brokerage",
+                "Exchange+SEBI",
+                "GST (18%)",
+                "CTT+Stamp Duty",
+                "Spread+Slippage",
+                "Net Outcome",
+            ],
+            textposition="outside",
+            text=[
+                f"{gross_bps:+.1f} bps",
+                f"-{brok_bps:.1f}",
+                f"-{exch_sebi_bps:.1f}",
+                f"-{gst_bps:.1f}",
+                f"-{statutory_bps:.1f}",
+                f"-{frictions_bps:.1f}",
+                f"{net_bps:+.1f} bps",
+            ],
+            y=[gross_bps, -brok_bps, -exch_sebi_bps, -gst_bps, -statutory_bps, -frictions_bps, net_bps],
+            connector={"line": {"color": "#6B7280"}},
+            decreasing={"marker": {"color": "#EF4444"}},
+            increasing={"marker": {"color": "#10B981"}},
+            totals={"marker": {"color": COLOR_SIGNAL if cost_res.viable else COLOR_NO_EDGE}},
+        )
+    )
+    apply_plotly_institutional_theme(
+        fig_waterfall,
+        title="Institutional Friction Waterfall: Gross Spread Convergence to Net Executable Edge (bps)",
+        height=340,
+    )
+    _chart(fig_waterfall)
 
 
 def render_backtesting_workbench(norm_df: pd.DataFrame, res: ResearchPipelineResult, base_config: AureusConfig) -> None:
@@ -739,15 +909,11 @@ def render_backtesting_workbench(norm_df: pd.DataFrame, res: ResearchPipelineRes
                 "Naive Baseline Net (INR)": round(sm.baseline_naive_net_pnl_inr, 2),
             }
         )
-    st.dataframe(pd.DataFrame(split_rows), use_container_width=True, hide_index=True)
+    _df(pd.DataFrame(split_rows))
 
     if bt_report.trades:
         st.markdown("#### Completed Walk-Forward Trade Ledger")
-        st.dataframe(
-            pd.DataFrame([t.model_dump(mode="json") for t in bt_report.trades]),
-            use_container_width=True,
-            hide_index=True,
-        )
+        _df(pd.DataFrame([t.model_dump(mode="json") for t in bt_report.trades]))
 
 
 def render_decision_audit(res: ResearchPipelineResult) -> None:
@@ -801,7 +967,7 @@ def render_decision_audit(res: ResearchPipelineResult) -> None:
                 }
             )
     st.markdown("#### Deterministic Gate Evaluation Waterfall (G0 → G6)")
-    st.dataframe(pd.DataFrame(gate_rows), use_container_width=True, hide_index=True)
+    _df(pd.DataFrame(gate_rows))
 
     with st.expander("Inspect Raw Auditable Decision JSON Payload"):
         st.json(dec.model_dump(mode="json"))
@@ -890,7 +1056,7 @@ def render_data_management(res: ResearchPipelineResult, config: AureusConfig) ->
             for q in val_rep.quarantined_records
         ]
         q_df = pd.DataFrame(q_rows)
-        st.dataframe(q_df, use_container_width=True, hide_index=True)
+        _df(q_df)
         st.download_button(
             label="Download Quarantined Rows (CSV)",
             data=q_df.to_csv(index=False).encode("utf-8"),
@@ -899,7 +1065,7 @@ def render_data_management(res: ResearchPipelineResult, config: AureusConfig) ->
         )
 
     st.markdown("#### Dataset Import History")
-    st.dataframe(pd.DataFrame(st.session_state["import_history"]), use_container_width=True, hide_index=True)
+    _df(pd.DataFrame(st.session_state["import_history"]))
 
 
 def render_reports_and_evidence(res: ResearchPipelineResult) -> None:
@@ -981,16 +1147,92 @@ def render_reports_and_evidence(res: ResearchPipelineResult) -> None:
 
     st.markdown("#### DuckDB Evidence Store Inspection")
     store = AureusStorage(res.duckdb_path)
-    st.dataframe(store.query_runs_df(), use_container_width=True, hide_index=True)
+    _df(store.query_runs_df())
 
     with st.expander("Preview Markdown Research Report", expanded=True):
         st.markdown(md_text)
+
+
+def render_contract_lifecycle_calendar(norm_df: pd.DataFrame, config: AureusConfig) -> None:
+    """Page I: Contract Lifecycle Calendar (Issue #4)."""
+    st.subheader("I. Contract Lifecycle & Tender Freeze Calendar")
+    registry = ContractRegistry()
+    vm = build_contract_lifecycle_calendar_vm(norm_df, registry, config)
+
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        _kpi_card("As-Of Date", vm.as_of_date, "Observation Date")
+    with k2:
+        _kpi_card("Active Trading Contracts", str(vm.active_contracts_count), "DTE >= Tender Threshold")
+    with k3:
+        _kpi_card("Tender Freeze / Rollover", str(vm.tender_freeze_count), "Near-Leg Frozen (G2 Rejection)")
+    with k4:
+        _kpi_card("Expired Contracts", str(vm.expired_count), "DTE <= 0")
+
+    if not vm.contracts:
+        st.info("No contract observations available.")
+        return
+
+    df_cal = pd.DataFrame(vm.contracts)
+
+    st.markdown("#### 1. Contract Lifecycle Status & Tender Windows")
+    _df(
+        df_cal[
+            [
+                "contract_id",
+                "symbol",
+                "expiry_date",
+                "observed_start",
+                "observed_end",
+                "bar_count",
+                "days_to_expiry",
+                "tender_period_days",
+                "tender_start_date",
+                "status",
+            ]
+        ]
+    )
+
+    st.markdown("#### 2. Contract Maturity & Tender Period Gantt Timeline")
+    fig = go.Figure()
+    for _, row in df_cal.iterrows():
+        c_color = (
+            COLOR_SIGNAL
+            if row["status"] == "ACTIVE_TRADING"
+            else (COLOR_NO_EDGE if "TENDER" in row["status"] else COLOR_REJECTED)
+        )
+        fig.add_trace(
+            go.Bar(
+                name=row["contract_id"],
+                y=[row["contract_id"]],
+                x=[row["days_to_expiry"]],
+                orientation="h",
+                marker=dict(color=c_color),
+                text=[f"DTE: {row['days_to_expiry']}d ({row['status']})"],
+                textposition="inside",
+                showlegend=False,
+            )
+        )
+    apply_plotly_institutional_theme(
+        fig,
+        title="Contract Days to Expiry (DTE) & Lifecycle State at Decision Date",
+        height=320,
+    )
+    fig.update_xaxes(title="Days to Expiry (DTE)")
+    fig.add_vline(
+        x=config.pairing.min_days_to_expiry_near,
+        line_dash="dash",
+        line_color=COLOR_NO_EDGE,
+        annotation_text=f"Tender Freeze ({config.pairing.min_days_to_expiry_near}d)",
+    )
+    _chart(fig)
 
 
 def main() -> None:
     """Launch the AUREUS-RV 3.0 Streamlit application."""
     st.set_page_config(
         page_title="AUREUS-RV 3.0 — MCX Gold Relative-Value Research Instrument",
+        page_icon="🪙",
         layout="wide",
         initial_sidebar_state="expanded",
     )
@@ -1003,7 +1245,7 @@ def main() -> None:
 
     with st.sidebar:
         st.markdown(
-            f"<h2 style='color:{COLOR_GOLD_PRIMARY}; margin-bottom:0;'>AUREUS-RV 3.0</h2>"
+            f"<h2 style='color:{COLOR_GOLD_PRIMARY}; margin-bottom:0;'>🪙 AUREUS-RV 3.0</h2>"
             "<p style='color:#9CA3AF; font-size:0.8rem; margin-top:2px;'>Global Focus Innovators</p>",
             unsafe_allow_html=True,
         )
@@ -1018,6 +1260,7 @@ def main() -> None:
                 "F. Decision Audit",
                 "G. Data Management",
                 "H. Reports & Evidence",
+                "I. Contract Lifecycle Calendar",
             ],
             index=0,
         )
@@ -1044,6 +1287,8 @@ def main() -> None:
         render_data_management(res, cfg)
     elif nav_page == "H. Reports & Evidence":
         render_reports_and_evidence(res)
+    elif nav_page == "I. Contract Lifecycle Calendar":
+        render_contract_lifecycle_calendar(norm_df, cfg)
 
 
 if __name__ == "__main__":

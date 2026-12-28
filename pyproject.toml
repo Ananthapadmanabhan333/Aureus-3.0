@@ -36,6 +36,7 @@ dev = [
 aureus-generate-demo = "aureus_rv.cli:main_generate_demo"
 aureus-validate = "aureus_rv.cli:main_validate"
 aureus-research = "aureus_rv.cli:main_research"
+aureus-convert-bhavcopy = "aureus_rv.cli:main_convert_bhavcopy"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/aureus_rv"]
