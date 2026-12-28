@@ -109,6 +109,19 @@ DEFAULT_MCX_SPECS: tuple[ContractSpec, ...] = (
         tender_period_days=5,
         description="MCX Gold Guinea 8g contract quoted in INR per 8g at 999 fineness",
     ),
+    ContractSpec(
+        symbol="GOLDTEN",
+        spec_version="MCX-GOLDTEN-999-v1",
+        effective_from=date(2015, 1, 1),
+        effective_to=None,
+        quotation_unit=QuotationUnit.INR_PER_10G,
+        quotation_grams=10.0,
+        purity_fineness=999,
+        lot_size_grams=10.0,
+        tick_size_inr=1.0,
+        tender_period_days=5,
+        description="MCX Gold 10g contract quoted in INR per 10g at 999 fineness (expiry 27th-31st)",
+    ),
 )
 
 

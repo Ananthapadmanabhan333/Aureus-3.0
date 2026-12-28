@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime
 
 import pandas as pd
@@ -9,7 +10,9 @@ from pydantic import BaseModel, ConfigDict
 
 from aureus_rv.config.settings import PairingConfig
 from aureus_rv.contracts.registry import ContractRegistry
-from aureus_rv.models import ContractInstanceId, PairId, ReasonCode
+from aureus_rv.models import AureusError, ContractInstanceId, PairId, ReasonCode
+
+logger = logging.getLogger(__name__)
 
 
 class PairEligibilityResult(BaseModel):
@@ -78,8 +81,33 @@ def evaluate_pair_eligibility(
             )
 
     # Check tender period / rollover freeze on near leg
-    near_spec = registry.get_spec(near_leg.symbol, as_of_date)
-    rollover_threshold = max(config.min_days_to_expiry_near, near_spec.tender_period_days)
+    tender_period_days = config.min_days_to_expiry_near
+    try:
+        near_spec = registry.get_spec(near_leg.symbol, as_of_date)
+        tender_period_days = near_spec.tender_period_days
+    except AureusError as exc:
+        logger.warning(
+            "Contract symbol '%s' missing from registry on %s; cannot determine tender window (failing closed): %s",
+            near_leg.symbol,
+            as_of_date,
+            exc,
+        )
+        reasons.append(ReasonCode.ERR_UNKNOWN_CONTRACT_SYMBOL)
+        explanations.append(f"Near leg symbol '{near_leg.symbol}' not found in registry on {as_of_date}")
+
+    try:
+        registry.get_spec(far_leg.symbol, as_of_date)
+    except AureusError as exc:
+        logger.warning(
+            "Contract symbol '%s' missing from registry on %s (failing closed): %s",
+            far_leg.symbol,
+            as_of_date,
+            exc,
+        )
+        reasons.append(ReasonCode.ERR_UNKNOWN_CONTRACT_SYMBOL)
+        explanations.append(f"Far leg symbol '{far_leg.symbol}' not found in registry on {as_of_date}")
+
+    rollover_threshold = max(config.min_days_to_expiry_near, tender_period_days)
     in_rollover = dte_near < rollover_threshold
     if in_rollover and dte_near > 0:
         reasons.append(ReasonCode.ERR_NEAR_LEG_IN_TENDER_OR_ROLLOVER)

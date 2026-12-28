@@ -7,6 +7,7 @@ contract to be unit- and integration-tested independently of the Streamlit brows
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -147,9 +148,21 @@ def build_contract_explorer_tables(
     for row in latest_rows.itertuples(index=False):
         exp_date = row.expiry_date
         dte = (exp_date - as_of).days
-        spec = registry.get_spec(str(row.symbol), as_of)
-        rollover_limit = max(config.pairing.min_days_to_expiry_near, spec.tender_period_days)
-        eligible_near = dte >= rollover_limit
+        try:
+            spec = registry.get_spec(str(row.symbol), as_of)
+            tender_days = spec.tender_period_days
+            symbol_known = True
+        except AureusError:
+            tender_days = config.pairing.min_days_to_expiry_near
+            symbol_known = False
+
+        rollover_limit = max(config.pairing.min_days_to_expiry_near, tender_days)
+        eligible_near = (dte >= rollover_limit) and symbol_known
+        elig_status = (
+            "ELIGIBLE"
+            if eligible_near
+            else ("UNKNOWN SPEC" if not symbol_known else f"TENDER/ROLLOVER (<{rollover_limit}d)")
+        )
         snap_records.append(
             {
                 "contract_id": row.contract_id,
@@ -168,7 +181,7 @@ def build_contract_explorer_tables(
                 "open_interest_lots": int(row.open_interest_lots),
                 "bid_ask_spread_bps": round(float(row.bid_ask_spread_bps), 2),
                 "near_leg_eligible": eligible_near,
-                "eligibility_status": "ELIGIBLE" if eligible_near else f"TENDER/ROLLOVER (<{rollover_limit}d)",
+                "eligibility_status": elig_status,
                 "source_provenance": row.source_provenance,
             }
         )
@@ -328,3 +341,97 @@ def validate_and_ingest_uploaded_bytes(
     clean_df, val_report = validate_dataset(raw_df, registry)
     norm_df = normalize_dataframe_observations(clean_df, registry)
     return saved_path, norm_df, val_report, sha256_hex
+
+
+class ContractLifecycleCalendarVM(BaseModel):
+    """View model for Page I: Contract Lifecycle Calendar."""
+
+    model_config = ConfigDict(frozen=True)
+
+    as_of_date: str
+    active_contracts_count: int
+    tender_freeze_count: int
+    expired_count: int
+    contracts: list[dict[str, Any]]
+
+
+def build_contract_lifecycle_calendar_vm(
+    norm_df: pd.DataFrame,
+    registry: ContractRegistry,
+    config: AureusConfig,
+) -> ContractLifecycleCalendarVM:
+    """Compute lifecycle windows, observed ranges, tender periods, and statuses for active contracts."""
+    from datetime import timedelta
+
+    if norm_df.empty:
+        return ContractLifecycleCalendarVM(
+            as_of_date=datetime.now().strftime("%Y-%m-%d"),
+            active_contracts_count=0,
+            tender_freeze_count=0,
+            expired_count=0,
+            contracts=[],
+        )
+
+    latest_ts = norm_df["timestamp"].max()
+    as_of = pd.Timestamp(latest_ts).date()
+
+    contracts_data: list[dict[str, Any]] = []
+    active_count = 0
+    freeze_count = 0
+    expired_count = 0
+
+    for (symbol, expiry_date), group in norm_df.groupby(["symbol", "expiry_date"]):
+        sym_str = str(symbol).strip().upper()
+        exp_d = pd.Timestamp(expiry_date).date()
+        contract_id = f"{sym_str}_{exp_d.isoformat()}"
+        min_ts = group["timestamp"].min()
+        max_ts = group["timestamp"].max()
+        bar_count = len(group)
+
+        try:
+            spec = registry.get_spec(sym_str, as_of)
+            tender_days = spec.tender_period_days
+            symbol_known = True
+        except AureusError:
+            tender_days = config.pairing.min_days_to_expiry_near
+            symbol_known = False
+
+        tender_start = exp_d - timedelta(days=tender_days)
+        dte = (exp_d - as_of).days
+        rollover_threshold = max(config.pairing.min_days_to_expiry_near, tender_days)
+
+        if dte <= 0:
+            status = "EXPIRED"
+            expired_count += 1
+        elif dte < rollover_threshold:
+            status = "TENDER_FREEZE / ROLLOVER"
+            freeze_count += 1
+        else:
+            status = "ACTIVE_TRADING"
+            active_count += 1
+
+        contracts_data.append(
+            {
+                "contract_id": contract_id,
+                "symbol": sym_str,
+                "expiry_date": exp_d.isoformat(),
+                "observed_start": pd.Timestamp(min_ts).strftime("%Y-%m-%d %H:%M"),
+                "observed_end": pd.Timestamp(max_ts).strftime("%Y-%m-%d %H:%M"),
+                "bar_count": bar_count,
+                "days_to_expiry": dte,
+                "tender_period_days": tender_days,
+                "tender_start_date": tender_start.isoformat(),
+                "rollover_threshold_days": rollover_threshold,
+                "status": status,
+                "symbol_known": symbol_known,
+            }
+        )
+
+    contracts_data.sort(key=lambda x: (x["expiry_date"], x["symbol"]))
+    return ContractLifecycleCalendarVM(
+        as_of_date=as_of.isoformat(),
+        active_contracts_count=active_count,
+        tender_freeze_count=freeze_count,
+        expired_count=expired_count,
+        contracts=contracts_data,
+    )

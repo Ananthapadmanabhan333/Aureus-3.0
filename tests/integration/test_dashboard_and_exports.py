@@ -66,7 +66,7 @@ def test_contract_explorer_tables_match_registry_and_normalizer() -> None:
     norm_df = normalize_dataframe_observations(clean_df, registry)
 
     specs_df, snaps_df = build_contract_explorer_tables(norm_df, registry, AureusConfig())
-    assert set(specs_df["symbol"]) == {"GOLD", "GOLDM", "GOLDPETAL", "GOLDGUINEA"}
+    assert set(specs_df["symbol"]) == {"GOLD", "GOLDM", "GOLDPETAL", "GOLDGUINEA", "GOLDTEN"}
     assert len(snaps_df) == 8  # 8 contract instances active on final bar
 
     # Check GOLD_2026-06-04 is flagged as TENDER/ROLLOVER (<6d)

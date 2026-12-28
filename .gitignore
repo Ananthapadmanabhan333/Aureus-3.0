@@ -25,5 +25,7 @@ htmlcov/
 
 # Runtime outputs & databases (except tracked demo fixtures if desired)
 artifacts/
+data/*.csv
+data/*.parquet
 *.duckdb
 *.duckdb.wal
